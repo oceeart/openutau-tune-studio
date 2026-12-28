@@ -1,0 +1,10 @@
+# Core dependencies
+numpy>=1.24
+PyYAML>=6.0
+
+# Optional enhancements (recommended)
+# Chinese polyphone detection & pinyin conversion
+pypinyin>=0.50
+# DiffSinger dsdur ONNX patching & neural consonant alignment
+onnx>=1.15
+onnxruntime>=1.17

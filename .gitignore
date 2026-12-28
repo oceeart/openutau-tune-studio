@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+
+# Local runtime state & user profiles
+recent_files.json
+voicebank_profiles.json
+presets.json
+.ou_tune_backups/

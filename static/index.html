@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OU-Tune Studio · OpenUtau 调教助手</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Minimalist Top Header -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-mark">OU</div>
+        <span class="brand-name">OU-Tune</span>
+        <span class="brand-ver">v2</span>
+      </div>
+
+      <button class="project-trigger" id="btnOpenDrawer" title="切换或打开 .ustx 工程">
+        <span class="status-dot" id="dirtyDot"></span>
+        <span class="proj-name" id="projectTitle">选择或拖入 .ustx 工程</span>
+        <span class="proj-meta" id="projectMeta"></span>
+        <span class="chev">▾</span>
+      </button>
+
+      <div class="part-picker-wrap hidden" id="partPickerWrap">
+        <select id="partSelect" class="select-pill" title="切换音轨片段"></select>
+        <select id="langOverride" class="select-pill select-lang" title="语言识别">
+          <option value="auto">自动</option>
+          <option value="zh">中文</option>
+          <option value="ja">日语</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div class="vb-caps-strip hidden" id="vbCapsStrip" title="自动从本机声库 dsconfig.yaml 检测"></div>
+    </div>
+
+    <div class="topbar-right">
+      <button class="icon-btn" id="btnUndo" disabled title="撤销 (Ctrl+Z)">↶ <span id="undoCount"></span></button>
+      <button class="icon-btn" id="btnRedo" disabled title="重做 (Ctrl+Y)">↷</button>
+      <span class="sep-v"></span>
+      <button class="icon-btn" id="btnBackups" disabled title="查看自动备份">🕒 备份</button>
+      <button class="btn btn-primary" id="btnSaveLocal" disabled title="自动备份并保存到原文件 (Ctrl+S)">保存</button>
+      <div class="more-menu-wrap">
+        <button class="icon-btn" id="btnMoreMenu" disabled title="另存为 / 导出">⋯</button>
+        <div class="dropdown-menu hidden" id="moreMenu">
+          <button id="btnSaveAs">💾 另存为 .ustx...</button>
+          <button id="btnExport">⬇ 导出下载 .ustx</button>
+          <div class="menu-sep"></div>
+          <button id="btnSaveUstLocal">📄 另存当前轨 .ust...</button>
+          <button id="btnExportUst">⬇ 导出下载当前轨 .ust</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hot-Reload Banner (C2) -->
+  <div class="hot-reload-bar hidden" id="hotReloadBar">
+    <span>🔄 检测到磁盘上的 <code>.ustx</code> 已在 OpenUtau 中更新</span>
+    <div class="hr-actions">
+      <button class="btn btn-primary btn-xs" id="btnHotReload">一键重载最新版本</button>
+      <button class="btn btn-ghost btn-xs" id="btnHotDismiss">稍后</button>
+    </div>
+  </div>
+
+  <!-- Main 2-Column Minimalist Studio -->
+  <div class="studio-layout">
+    <!-- Left / Main Stage: Piano Roll + Collapsible Tray -->
+    <main class="stage">
+      <!-- Slim Floating-Feel Canvas Toolbar -->
+      <div class="stage-bar">
+        <div class="bar-left">
+          <div class="seg-group" id="filterPills">
+            <button class="seg active" data-filter="all">全部</button>
+            <button class="seg" data-filter="untuned">未调</button>
+            <button class="seg" data-filter="tuned">已调</button>
+            <button class="seg" data-filter="phrase_start">句首</button>
+            <button class="seg" data-filter="changed">变更 <b id="pillChangedCnt">0</b></button>
+          </div>
+          <span class="sel-chip hidden" id="selChip">
+            已选 <b id="selCnt">0</b>
+            <button class="chip-x" id="btnClearSel" title="清空选择">✕</button>
+          </span>
+        </div>
+
+        <div class="bar-right">
+          <button class="mini-pill hidden" id="btnToggleWave" title="显示/隐藏背景原唱波形">🌊 波形: 开</button>
+          <div class="zoom-ctl">
+            <button class="icon-mini" id="btnZoomOut" title="缩小">－</button>
+            <span id="zoomLabel">100%</span>
+            <button class="icon-mini" id="btnZoomIn" title="放大">＋</button>
+            <button class="icon-mini" id="btnZoomFit" title="回到首句">首句</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hero Piano Roll Canvas -->
+      <div class="canvas-stage" id="canvasWrap">
+        <canvas id="pianoCanvas"></canvas>
+
+        <!-- Empty Welcome Drop Overlay -->
+        <div class="welcome-overlay" id="welcomeOverlay">
+          <div class="welcome-card" id="welcomeDrop">
+            <div class="welcome-glow">🎹</div>
+            <h2>拖入 OpenUtau <code>.ustx</code> / <code>.ust</code> 开始调教</h2>
+            <p>支持中文 / 日语 DiffSinger 声母批量对齐、一键学习手调习惯、原唱响度拓印与全曲排雷</p>
+            <div class="welcome-actions">
+              <button class="btn btn-primary" id="btnWelcomePick">选择 .ustx / .ust 文件</button>
+              <button class="btn btn-soft" id="btnWelcomeDrawer">查看本机已发现工程</button>
+            </div>
+            <div class="welcome-quick" id="welcomeQuickList"></div>
+          </div>
+        </div>
+
+        <!-- Subtle Legend -->
+        <div class="canvas-legend hidden" id="canvasLegend">
+          <span><i class="dot c-adv"></i>提前 (-)</span>
+          <span><i class="dot c-del"></i>延后/收紧 (+)</span>
+          <span><i class="dot c-pre"></i>待应用预览</span>
+          <span><i class="dot c-phr"></i>句首</span>
+          <span class="legend-hint">滚轮横移 · Ctrl+滚轮缩放 · 拖框多选</span>
+        </div>
+        <div class="canvas-tooltip hidden" id="canvasTooltip"></div>
+      </div>
+
+      <!-- Collapsible Bottom Note/Diff Tray -->
+      <div class="bottom-tray collapsed" id="bottomTray">
+        <div class="tray-head" id="trayToggleBar">
+          <div class="tray-tabs">
+            <button class="tray-tab active" data-table="preview">待应用变更 (<span id="tblPreviewCnt">0</span>)</button>
+            <button class="tray-tab" data-table="notes">音符清单 (<span id="tblNotesCnt">0</span>)</button>
+          </div>
+          <div class="tray-right">
+            <input type="text" id="noteSearchInput" class="search-mini" placeholder="搜索歌词 / 拼音 / 声母..." />
+            <span class="stat-pill" id="partStatsInline"></span>
+            <button class="icon-mini" id="btnToggleTray" title="展开/收起列表">▲</button>
+          </div>
+        </div>
+        <div class="tray-body">
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>歌词</th>
+                <th>读音</th>
+                <th>声母 / 分组</th>
+                <th>时长</th>
+                <th>当前偏移</th>
+                <th>预览偏移</th>
+                <th>说明</th>
+              </tr>
+            </thead>
+            <tbody id="dataTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Focused Studio Panel -->
+    <aside class="inspector-panel">
+      <nav class="panel-tabs">
+        <button class="ptab active" data-tab="consonant">声母对齐</button>
+        <button class="ptab" data-tab="energy">能量唱腔</button>
+        <button class="ptab" data-tab="audit">排雷整理 <span class="badge-dot hidden" id="auditBadge">0</span></button>
+        <button class="ptab" data-tab="inspector">单音精修</button>
+      </nav>
+
+      <!-- ================= TAB 1: CONSONANT ALIGNMENT ================= -->
+      <div class="ptab-body active" id="tab-consonant">
+        <!-- Hero Quick Smart Actions -->
+        <div class="smart-grid">
+          <button class="smart-btn smart-purple" id="btnLearnManual">
+            <span class="sb-ico">✨</span>
+            <span class="sb-txt">
+              <strong>学习已手调</strong>
+              <small>提取本轨习惯</small>
+            </span>
+          </button>
+          <button class="smart-btn smart-cyan" id="btnOpenProfileBox">
+            <span class="sb-ico">🧬</span>
+            <span class="sb-txt">
+              <strong>声库档案</strong>
+              <small>跨工程复刻</small>
+            </span>
+          </button>
+        </div>
+        <div class="inline-notice hidden" id="learnResult"></div>
+
+        <!-- Cross-Project Voicebank Profile Drawer (B1) -->
+        <div class="card profile-card hidden" id="profileBox">
+          <div class="card-row">
+            <span class="card-title">🧬 跨工程声库手调档案</span>
+            <button class="icon-mini" id="btnCloseProfileBox">✕</button>
+          </div>
+          <div class="save-profile-row">
+            <input type="text" id="profNameInput" placeholder="将当前轨存为声库档案（如 中文流行手感）" />
+            <button class="btn btn-soft btn-xs" id="btnSaveProfile">保存当前轨</button>
+          </div>
+          <div id="profilesList" class="profiles-list"></div>
+          <div class="profile-apply-bar hidden" id="profileApplyBar">
+            <div class="slider-head">
+              <span>套用强度</span>
+              <span class="mono" id="profStrengthVal">100%</span>
+            </div>
+            <input type="range" id="profStrength" min="20" max="150" step="5" value="100" />
+            <div class="card-row" style="margin-top:6px">
+              <label class="chk"><input type="checkbox" id="profAdaptBpm" checked /><span>自动适配 BPM</span></label>
+              <button class="btn btn-primary btn-xs" id="btnApplyProfile">套用此档案</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3 One-Click Direction Presets -->
+        <div class="card">
+          <div class="card-row">
+            <span class="card-title">快速起步</span>
+            <div class="seg-mini">
+              <button class="seg-m active" data-unit="ms" id="unitBtnMs">ms</button>
+              <button class="seg-m" data-unit="ticks" id="unitBtnTick">tick</button>
+            </div>
+          </div>
+          <div class="quick-moods">
+            <button class="mood-btn" data-mood="advance_std">◀ 标准提前</button>
+            <button class="mood-btn" data-mood="advance_fast">◀◀ 快歌强提前</button>
+            <button class="mood-btn" data-mood="tighten">收紧辅音 ▶</button>
+          </div>
+
+          <div class="dir-rail">
+            <span class="c-adv-t">◀ 提前 (-)</span>
+            <span class="mono muted" id="bpmHelper">BPM 120</span>
+            <span class="c-del-t">延后/收紧 (+) ▶</span>
+          </div>
+
+          <!-- Primary Simple Offset Slider -->
+          <div class="primary-slider-wrap">
+            <div class="slider-head">
+              <span id="mainOffsetLabel">整体声母偏移</span>
+              <div class="nudge-inline">
+                <button class="icon-mini" id="btnNudgeLeft">-10</button>
+                <button class="icon-mini" id="btnNudgeRight">+10</button>
+                <button class="icon-mini" id="btnFlipSign" title="正负反转">±</button>
+              </div>
+            </div>
+            <div class="slider-line" id="globalSliderLine">
+              <input type="range" id="cGlobalRange" min="-180" max="260" step="1" value="-30" />
+              <input type="number" id="cGlobalNum" value="-30" step="1" />
+            </div>
+          </div>
+
+          <div class="simple-toggles">
+            <label class="chk"><input type="checkbox" id="cProtectTuned" checked /><span>保护已手调音符（仅改未调）</span></label>
+            <label class="chk"><input type="checkbox" id="cUseGroups" checked /><span>按声母类型智能分档（擦音多/鼻音轻）</span></label>
+          </div>
+        </div>
+
+        <!-- Progressive Disclosure: Fine Group & Advanced Options -->
+        <details class="accordion" id="accConsonantAdv">
+          <summary>⚙️ 精细分组、句首独立与防撞车选项</summary>
+          <div class="acc-body">
+            <div id="groupSlidersList" class="group-sliders"></div>
+
+            <div class="divider-h"></div>
+
+            <div class="grid-2">
+              <label class="fld">
+                <span>修改模式</span>
+                <select id="cMode">
+                  <option value="set">直接设定 (Set)</option>
+                  <option value="delta">增量叠加 (Delta)</option>
+                  <option value="reset">重置清空 (Reset)</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>作用范围</span>
+                <select id="cScope">
+                  <option value="untuned_only">仅未调音符</option>
+                  <option value="all">全部音符</option>
+                  <option value="tuned_only">仅已调音符</option>
+                  <option value="selected">仅画布选中</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>句首策略</span>
+                <select id="cPhraseMode">
+                  <option value="same">与连音一致</option>
+                  <option value="custom">句首独立偏移</option>
+                  <option value="skip">跳过句首</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>目标音素</span>
+                <select id="cTargetIdx">
+                  <option value="0">index 0 (声母)</option>
+                  <option value="1">index 1 (韵母)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="slider-line hidden" id="phraseCustomBox">
+              <span class="fld-inline-lbl">句首值</span>
+              <input type="range" id="cPhraseRange" min="-300" max="900" step="5" value="0" />
+              <input type="number" id="cPhraseNum" value="0" step="5" />
+            </div>
+
+            <div class="simple-toggles">
+              <label class="chk"><input type="checkbox" id="cScaleShort" checked /><span>短音符自动缩减 (&lt; <input type="number" id="cShortThresh" class="num-inline" value="240" />t)</span></label>
+              <label class="chk"><input type="checkbox" id="cClampPrev" checked /><span>防撞车限幅（不覆盖前音符）</span></label>
+              <label class="chk"><input type="checkbox" id="cIncludeVowel" /><span>同时处理纯零声母/纯元音</span></label>
+            </div>
+            <input type="hidden" id="cPhraseGap" value="120" />
+          </div>
+        </details>
+
+        <!-- Presets Accordion -->
+        <details class="accordion">
+          <summary>📌 常用预设库（中 / 日内置与自定义）</summary>
+          <div class="acc-body">
+            <div class="save-profile-row">
+              <input type="text" id="pName" placeholder="保存当前参数为预设名..." />
+              <button class="btn btn-soft btn-xs" id="btnSavePreset">保存</button>
+            </div>
+            <div id="presetsList" class="presets-compact"></div>
+          </div>
+        </details>
+
+        <!-- Sticky Apply Footer -->
+        <div class="panel-footer">
+          <div class="footer-stat" id="previewSummary">加载工程后自动实时预览</div>
+          <button class="btn btn-primary btn-lg full-w" id="btnApplyConsonant" disabled>✓ 应用声母调整</button>
+        </div>
+      </div>
+
+      <!-- ================= TAB 2: ENERGY & VOCAL STYLE ================= -->
+      <div class="ptab-body" id="tab-energy">
+        <div class="vb-info-card" id="vbInfoCard">
+          <div class="vb-info-title">声库能力检测</div>
+          <div class="vb-info-desc" id="vbInfoDesc">加载工程后将自动读取本机声库 dsconfig.yaml</div>
+        </div>
+
+        <!-- A3: 1-Click Style / Energy Brush -->
+        <div class="card">
+          <div class="card-row">
+            <span class="card-title">🎨 唱腔与能量一键笔刷</span>
+            <select id="brushScope" class="select-xs">
+              <option value="selected">仅画布选中</option>
+              <option value="all">整条轨道</option>
+            </select>
+          </div>
+          <p class="card-hint">框选主歌、副歌或高音段落，自动按你声库支持的曲线（如 VOIC + BREC + DYN）平滑联动写入。</p>
+
+          <div class="brush-grid" id="brushGrid">
+            <button class="brush-card active" data-recipe="chorus_power">
+              <span class="bc-ico">🔥</span>
+              <strong>副歌爆发</strong>
+              <small>DYN +3.8dB · 紧实有力</small>
+            </button>
+            <button class="brush-card" data-recipe="solid_belt">
+              <span class="bc-ico">💎</span>
+              <strong>扎实强混</strong>
+              <small>满实声 · BREC↓ 高音更实</small>
+            </button>
+            <button class="brush-card" data-recipe="whisper_falsetto">
+              <span class="bc-ico">🌫️</span>
+              <strong>假声气唱</strong>
+              <small>VOIC 68 · BREC↑ 空气感</small>
+            </button>
+            <button class="brush-card" data-recipe="phrase_tail_release">
+              <span class="bc-ico">🍃</span>
+              <strong>句尾泄气</strong>
+              <small>尾音先柔实声+气声收尾</small>
+            </button>
+          </div>
+
+          <div class="slider-head" style="margin-top:4px">
+            <span>笔刷强度</span>
+            <span class="mono" id="brushIntVal">100%</span>
+          </div>
+          <input type="range" id="brushIntensity" min="30" max="160" step="5" value="100" />
+
+          <button class="btn btn-primary full-w" id="btnApplyBrush" style="margin-top:6px">✓ 写入唱腔曲线</button>
+          <div class="mini-fb" id="fbBrush"></div>
+        </div>
+
+        <!-- A2 + C1: Reference Vocal Waveform & RMS Loudness Imprint -->
+        <div class="card">
+          <div class="card-title">📈 原唱干声波形叠底 & 响度拓印</div>
+          <p class="card-hint">拖入原唱/干声（WAV / MP3 / FLAC），直接叠画到钢琴卷帘底层，并一键拓印强弱起伏到 DYN + VOIC。</p>
+
+          <div class="audio-drop" id="audioDrop">
+            <span id="audioDropText">🎵 点击或拖入原唱干声音频 (.wav / .mp3 / .flac)</span>
+            <input type="file" id="audioFileInput" accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a" hidden />
+          </div>
+
+          <div class="hidden" id="audioControls">
+            <div class="slider-head">
+              <span>波形对齐偏移 (ms)</span>
+              <span class="mono" id="audioOffsetVal">0 ms</span>
+            </div>
+            <div class="slider-line">
+              <input type="range" id="audioOffsetRange" min="-5000" max="5000" step="10" value="0" />
+              <input type="number" id="audioOffsetNum" value="0" step="10" />
+            </div>
+
+            <details class="sub-acc">
+              <summary>微调拓印比例 & 声母检测参数</summary>
+              <div class="grid-3">
+                <label class="fld"><span>DYN 比例</span><input type="number" id="impDyn" value="0.7" step="0.1" min="0" max="1.5" /></label>
+                <label class="fld"><span>VOIC 比例</span><input type="number" id="impVoic" value="0.4" step="0.1" min="0" max="1.2" /></label>
+                <label class="fld"><span>轻处补气</span><input type="number" id="impBrec" value="0.25" step="0.05" min="0" max="1" /></label>
+              </div>
+              <div class="grid-2" style="margin-top:6px">
+                <label class="fld">
+                  <span>检测置信度门槛</span>
+                  <select id="detMinConf">
+                    <option value="medium">高 + 中（推荐）</option>
+                    <option value="high">仅高置信度（最稳）</option>
+                    <option value="low">全部（激进）</option>
+                  </select>
+                </label>
+                <label class="fld">
+                  <span>最大偏移限幅 (ms)</span>
+                  <input type="number" id="detMaxShift" value="95" min="20" max="200" step="5" />
+                </label>
+              </div>
+              <label class="chk" style="margin-top:6px"><input type="checkbox" id="detAlignVowels" /><span>同时微调元音起点 (index 1)</span></label>
+            </details>
+
+            <div class="grid-2" style="margin-top:6px">
+              <button class="btn btn-accent btn-sm" id="btnImprintAudio">✨ 拓印原唱响度</button>
+              <button class="btn btn-soft btn-sm" id="btnDetectConsPreview">🎯 检测声母预览</button>
+            </div>
+            <button class="btn btn-primary btn-sm full-w hidden" id="btnDetectConsApply" style="margin-top:5px">✓ 应用干声声母对齐</button>
+            <div class="mini-fb" id="fbImprint"></div>
+          </div>
+        </div>
+
+        <!-- Feature 2: Praat .TextGrid Forced Alignment (SOFA / HubertFA) -->
+        <details class="accordion">
+          <summary>📄 导入 .TextGrid 精准复刻对齐 (SOFA / HubertFA)</summary>
+          <div class="acc-body">
+            <p class="card-hint" style="margin:0">拖入 SOFA / HubertFA 生成的 <code>.TextGrid</code>，结合本机 dsdur 毫秒级复刻原唱的声母与韵母时序。</p>
+            <div class="audio-drop" id="tgDrop">
+              <span id="tgDropText">📄 点击或拖入 .TextGrid 对齐文件</span>
+              <input type="file" id="tgFileInput" accept=".TextGrid,.textgrid,.txt" hidden />
+            </div>
+            <div class="grid-2">
+              <label class="fld"><span>时间偏移校正 (ms)</span><input type="number" id="tgOffsetMs" value="0" step="10" /></label>
+              <label class="fld">
+                <span>作用范围</span>
+                <select id="tgScope">
+                  <option value="all">整条轨道</option>
+                  <option value="untuned_only">仅未调音符</option>
+                  <option value="selected">仅画布选中</option>
+                </select>
+              </label>
+            </div>
+            <label class="chk"><input type="checkbox" id="tgAlignVowels" checked /><span>同步对齐韵母/元音起点 (index 1)</span></label>
+            <div class="grid-2">
+              <button class="btn btn-soft btn-xs" id="btnTgPreview" disabled>预览对齐</button>
+              <button class="btn btn-primary btn-xs" id="btnTgApply" disabled>✓ 应用对齐</button>
+            </div>
+            <div class="mini-fb" id="fbTg"></div>
+          </div>
+        </details>
+
+        <!-- A4: Beat Groove & Curve Post-Processing -->
+        <details class="accordion">
+          <summary>🥁 拍点强弱律动 & 曲线平滑 / 缩放</summary>
+          <div class="acc-body">
+            <div class="slider-head">
+              <span>4/4 强弱拍律动幅度</span>
+              <span class="mono" id="grooveAmtVal">24</span>
+            </div>
+            <input type="range" id="grooveAmt" min="8" max="50" step="2" value="24" />
+            <button class="btn btn-soft btn-sm full-w" id="btnApplyGroove">生成拍点强弱律动 (DYN + VOIC)</button>
+            <div class="mini-fb" id="fbGroove"></div>
+
+            <div class="divider-h"></div>
+
+            <div class="grid-2">
+              <label class="fld">
+                <span>目标曲线</span>
+                <select id="cpAbbr">
+                  <option value="dyn">dyn (动态)</option>
+                  <option value="voic">voic (实声)</option>
+                  <option value="brec">brec (气声)</option>
+                  <option value="pitd">pitd (音高)</option>
+                  <option value="genc">genc (共振峰)</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>缩放倍率</span>
+                <input type="number" id="cpScale" value="0.75" min="0.1" max="1.8" step="0.05" />
+              </label>
+            </div>
+            <div class="btn-row-3">
+              <button class="btn btn-soft btn-xs" id="btnCurveSmooth">平滑去锯齿</button>
+              <button class="btn btn-soft btn-xs" id="btnCurveScale">幅度缩放</button>
+              <button class="btn btn-danger btn-xs" id="btnCurveClear">清空曲线</button>
+            </div>
+            <button class="btn btn-ghost btn-xs full-w" id="btnResetLoudness" style="margin-top:4px" title="清空当前轨异常的 voic 与 dyn 曲线，立刻恢复默认响度">🔊 一键恢复默认响度（清空异常 voic / dyn）</button>
+            <div class="mini-fb" id="fbCurvePost"></div>
+          </div>
+        </details>
+      </div>
+
+      <!-- ================= TAB 3: HEALTH AUDIT & QUICK TOOLS ================= -->
+      <div class="ptab-body" id="tab-audit">
+        <!-- B2: Full-Track Health Audit -->
+        <div class="card">
+          <div class="card-row">
+            <span class="card-title">🩺 全曲排雷体检</span>
+            <span class="mono muted" id="auditSummaryText">等待加载</span>
+          </div>
+          <div class="audit-tiles" id="auditTiles">
+            <button class="atile active" data-atype="all"><b id="acAll">0</b><span>全部</span></button>
+            <button class="atile" data-atype="polyphone"><b id="acPoly" class="c-amb">0</b><span>多音字</span></button>
+            <button class="atile" data-atype="missing_dict"><b id="acMiss" class="c-rose">0</b><span>缺字</span></button>
+            <button class="atile" data-atype="short_swallow"><b id="acSwal" class="c-adv-t">0</b><span>易吞字</span></button>
+            <button class="atile" data-atype="other"><b id="acOther">0</b><span>重叠/音域</span></button>
+          </div>
+          <div class="audit-list" id="auditList">
+            <div class="empty-soft">加载工程后自动扫描多音字、声库缺字与吞字风险</div>
+          </div>
+        </div>
+
+        <!-- B3: 3 Everyday One-Click Cleaners -->
+        <div class="card">
+          <div class="card-title">⚡ 三大一键整理</div>
+
+          <div class="quick-tool-row">
+            <div class="qt-info">
+              <strong>💨 智能防哮喘换气 (AP)</strong>
+              <small>按句长自动算时长，并压低 AP 音量</small>
+            </div>
+            <button class="btn btn-soft btn-xs" id="btnQuickBreath">一键插入</button>
+          </div>
+
+          <div class="quick-tool-row">
+            <div class="qt-info">
+              <strong>〰️ 长音自然尾颤</strong>
+              <small>≥ 480t 长音前半平直、后半渐入颤音</small>
+            </div>
+            <button class="btn btn-soft btn-xs" id="btnQuickVibrato">一键添加</button>
+          </div>
+
+          <div class="quick-tool-row">
+            <div class="qt-info">
+              <strong>🔗 修复重叠 & 吸附微缝</strong>
+              <small>修剪重叠音符并无缝连接 ≤20t 缝隙</small>
+            </div>
+            <button class="btn btn-soft btn-xs" id="btnQuickLegato">一键修复</button>
+          </div>
+          <div class="mini-fb" id="fbQuickTools"></div>
+        </div>
+
+        <!-- Collapsible Detail Tools -->
+        <details class="accordion">
+          <summary>🔧 自定义换气 / 尾颤参数 & 假名歌词转换</summary>
+          <div class="acc-body">
+            <div class="grid-2">
+              <label class="fld"><span>换气歌词</span><input type="text" id="tBreathLyric" value="AP" /></label>
+              <label class="fld"><span>AP 音量 (%)</span><input type="number" id="tBreathVol" value="65" min="20" max="100" /></label>
+              <label class="fld"><span>尾颤最小时长(t)</span><input type="number" id="tVibMinDur" value="480" min="240" step="60" /></label>
+              <label class="fld"><span>尾颤深度(分)</span><input type="number" id="tVibDepth" value="24" min="5" max="60" /></label>
+            </div>
+            <div class="divider-h"></div>
+            <div class="grid-2">
+              <label class="fld">
+                <span>歌词转换</span>
+                <select id="tLyricAction">
+                  <option value="hiragana">日语 → 平假名</option>
+                  <option value="katakana">日语 → 片假名</option>
+                  <option value="romaji">日语 → 罗马音</option>
+                  <option value="clean_punct">清理标点空格</option>
+                  <option value="dash_to_plus">- / ー → +</option>
+                </select>
+              </label>
+              <label class="fld">
+                <span>批量表情</span>
+                <div class="inline-pair">
+                  <select id="tExprAbbr">
+                    <option value="vel">vel</option>
+                    <option value="vol">vol</option>
+                    <option value="bre">bre</option>
+                    <option value="atk">atk</option>
+                  </select>
+                  <input type="number" id="tExprVal" placeholder="值" />
+                </div>
+              </label>
+            </div>
+            <div class="grid-2">
+              <button class="btn btn-soft btn-xs" id="btnLyricApply">执行歌词转换</button>
+              <button class="btn btn-soft btn-xs" id="btnExprApply">应用表情到全轨/选区</button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- ================= TAB 4: SINGLE NOTE INSPECTOR ================= -->
+      <div class="ptab-body" id="tab-inspector">
+        <div id="inspectorEmpty" class="empty-soft-box">
+          点击钢琴卷帘或体检列表中的任意音符，即可在此逐字精修偏移、切换多音字读音与微调表情。
+        </div>
+        <div id="inspectorContent" class="hidden">
+          <div class="insp-nav">
+            <button class="icon-mini" id="btnPrevNote">◀ 上一字</button>
+            <span class="insp-badge" id="inspTitle">#1</span>
+            <button class="icon-mini" id="btnNextNote">下一字 ▶</button>
+          </div>
+
+          <div class="card">
+            <div class="insp-meta" id="inspMeta"></div>
+            <label class="fld">
+              <span>歌词 (lyric)</span>
+              <input type="text" id="inspLyric" />
+            </label>
+            <div class="poly-pills hidden" id="inspPolyPills"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">音素偏移 (phoneme_overrides)</div>
+            <div class="slider-head">
+              <span>index 0（声母）</span>
+              <span class="mono muted" id="inspOff0Ms">0 ms</span>
+            </div>
+            <div class="slider-line">
+              <input type="range" id="inspOff0Range" min="-400" max="800" step="1" value="0" />
+              <input type="number" id="inspOff0Num" value="0" step="1" />
+            </div>
+            <label class="fld">
+              <span>index 0 音素覆写（可选）</span>
+              <input type="text" id="inspPh0" placeholder="留空按默认" />
+            </label>
+
+            <div class="divider-h"></div>
+
+            <div class="slider-head">
+              <span>index 1（韵母）</span>
+              <span class="mono muted" id="inspOff1Ms">0 ms</span>
+            </div>
+            <div class="slider-line">
+              <input type="range" id="inspOff1Range" min="-300" max="400" step="1" value="0" />
+              <input type="number" id="inspOff1Num" value="0" step="1" />
+            </div>
+            <label class="fld">
+              <span>index 1 音素覆写（可选）</span>
+              <input type="text" id="inspPh1" placeholder="留空按默认" />
+            </label>
+          </div>
+
+          <details class="accordion">
+            <summary>🎛️ 单音符表情 (vel / vol / atk / dec / bre / gen)</summary>
+            <div class="acc-body grid-2">
+              <label class="fld"><span>vel</span><input type="number" id="inspVel" placeholder="100" /></label>
+              <label class="fld"><span>vol</span><input type="number" id="inspVol" placeholder="100" /></label>
+              <label class="fld"><span>atk</span><input type="number" id="inspAtk" placeholder="100" /></label>
+              <label class="fld"><span>dec</span><input type="number" id="inspDec" placeholder="0" /></label>
+              <label class="fld"><span>bre</span><input type="number" id="inspBre" placeholder="0" /></label>
+              <label class="fld"><span>gen</span><input type="number" id="inspGen" placeholder="0" /></label>
+            </div>
+          </details>
+
+          <button class="btn btn-primary full-w" id="btnSaveNote">✓ 保存音符修改</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Slide-Over Project & File Drawer -->
+  <div class="drawer-backdrop hidden" id="projectDrawer">
+    <div class="drawer-sheet">
+      <div class="drawer-head">
+        <span>📂 打开或切换 OpenUtau 工程</span>
+        <button class="icon-mini" id="btnCloseDrawer">✕</button>
+      </div>
+      <div class="drawer-body">
+        <div class="dropzone" id="dropzone">
+          <div style="font-size:20px">🎹</div>
+          <div>拖入 <code>.ustx</code> / <code>.ust</code> 文件，或点击浏览选择</div>
+          <input type="file" id="fileUploadInput" accept=".ustx,.ust" hidden />
+        </div>
+        <div class="path-row">
+          <input type="text" id="localPathInput" placeholder="粘贴本机 .ustx / .ust 完整路径（.ust 导入后可另存为 .ustx）" />
+          <button class="btn btn-primary btn-xs" id="btnLoadPath">打开</button>
+        </div>
+        <div class="card-row" style="margin-top:6px">
+          <span class="card-title">自动发现的本机工程</span>
+          <button class="icon-mini" id="btnRefreshFiles">↻ 刷新</button>
+        </div>
+        <div class="discovered-list" id="discoveredList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backups Modal -->
+  <div class="modal-backdrop hidden" id="backupsModal">
+    <div class="modal">
+      <div class="drawer-head">
+        <span>🕒 自动备份历史（.ou_tune_backups）</span>
+        <button class="icon-mini" id="btnCloseBackups">✕</button>
+      </div>
+      <div class="modal-body" id="backupsList"></div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
