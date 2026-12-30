@@ -138,7 +138,7 @@
       $("projectMeta").textContent = `${p.bpm} BPM`;
       if (state.filePath) $("localPathInput").value = state.filePath;
     } else {
-      $("projectTitle").textContent = "选择或拖入 .ustx 工程";
+      $("projectTitle").textContent = "打开工程文件";
       $("projectMeta").textContent = "";
       $("vbCapsStrip").classList.add("hidden");
     }
@@ -201,7 +201,7 @@
           const active = state.filePath && state.filePath.toLowerCase() === f.path.toLowerCase();
           return `
             <div class="file-item ${active ? "active" : ""}" data-path="${escHtml(f.path)}">
-              <div class="file-item-name">${f.source === "recent" ? "★ " : "🎹 "}${escHtml(f.name)}</div>
+              <div class="file-item-name">${escHtml(f.name)}</div>
               <div class="file-item-dir">${escHtml(f.folder)}</div>
             </div>`;
         })
@@ -216,7 +216,7 @@
       quick.innerHTML = files
         .slice(0, 4)
         .map(
-          (f) => `<button class="quick-file-chip" data-path="${escHtml(f.path)}">🎹 ${escHtml(f.name)}</button>`
+          (f) => `<button class="quick-file-chip" data-path="${escHtml(f.path)}">${escHtml(f.name)}</button>`
         )
         .join("");
       quick.querySelectorAll(".quick-file-chip").forEach((btn) => {
@@ -321,9 +321,9 @@
     const notice = $("learnResult");
     if (s.tuned >= 5 && s.offset_median > 15 && !state.activeProfileId) {
       notice.classList.remove("hidden");
-      notice.innerHTML = `💡 检测到当前轨已有 <strong>${s.tuned}</strong> 个手调音符偏向<strong>正数 (+)</strong>（中位 <b>+${Math.round(
+      notice.innerHTML = `检测到当前轨已有 <strong>${s.tuned}</strong> 个手调音符偏向<strong>正数 (+)</strong>（中位 <b>+${Math.round(
         s.offset_median
-      )}t</b>，向右收紧声母）。建议直接点上方「<strong>✨ 学习已手调</strong>」，切勿点负数「提前」，否则声母会往左撞进前一个元音！`;
+      )}t</b>，向右收紧声母）。建议点上方「<strong>学习已手调</strong>」，避免点负数提前导致声母撞进前一元音。`;
     }
 
     rebuildGroupSliders(part.groups, s.group_counts);
@@ -890,14 +890,14 @@
         body: JSON.stringify({ envelope }),
       });
 
-      $("audioDropText").textContent = `🎵 ${file.name} (${(durationMs / 1000).toFixed(1)}s)`;
+      $("audioDropText").textContent = `${file.name} (${(durationMs / 1000).toFixed(1)}s)`;
       $("audioControls").classList.remove("hidden");
       $("btnToggleWave").classList.remove("hidden");
-      $("btnToggleWave").textContent = "🌊 波形: 开";
+      $("btnToggleWave").textContent = "波形: 开";
       drawCanvas();
-      toast(`已加载原唱波形：${file.name}（已叠画到钢琴卷帘底层）`, "ok");
+      toast(`已加载参考波形：${file.name}`, "ok");
     } catch (e) {
-      $("audioDropText").textContent = "🎵 点击或拖入原唱干声音频 (.wav / .mp3 / .flac)";
+      $("audioDropText").textContent = "选择或拖入参考干声 (.wav / .mp3 / .flac)";
       toast(`音频解码失败：${e.message}`, "err");
     }
   }
@@ -920,7 +920,7 @@
     badge.textContent = urgent;
     badge.classList.toggle("hidden", urgent === 0);
 
-    $("auditSummaryText").textContent = audit.total ? `共发现 ${audit.total} 项提示` : "✨ 全轨体检非常健康";
+    $("auditSummaryText").textContent = audit.total ? `${audit.total} 项待确认` : "无异常";
 
     const list = $("auditList");
     const filtered = (audit.issues || []).filter((iss) => {
@@ -930,7 +930,7 @@
     });
 
     if (!filtered.length) {
-      list.innerHTML = `<div class="empty-soft">✨ 当前分类下没有发现问题</div>`;
+      list.innerHTML = `<div class="empty-soft">当前分类下没有发现问题</div>`;
       return;
     }
 
@@ -952,7 +952,7 @@
           <div class="audit-item" data-idx="${iss.idx}">
             <div class="audit-top">
               <span>#${iss.idx + 1} ${escHtml(iss.title)}</span>
-              <span class="mono muted">${iss.severity === "error" ? "🔴" : iss.severity === "warn" ? "🟡" : "🔵"}</span>
+              <span class="sev-dot ${iss.severity === "error" ? "sev-err" : iss.severity === "warn" ? "sev-warn" : "sev-info"}"></span>
             </div>
             <div class="audit-sub">${escHtml(iss.detail)}</div>
             ${candsHtml}
@@ -1766,7 +1766,7 @@
     });
     $("btnToggleWave").addEventListener("click", () => {
       state.showWave = !state.showWave;
-      $("btnToggleWave").textContent = `🌊 波形: ${state.showWave ? "开" : "关"}`;
+      $("btnToggleWave").textContent = `波形: ${state.showWave ? "开" : "关"}`;
       drawCanvas();
     });
     const setZoom = (v) => {
@@ -1946,7 +1946,7 @@
         const curvesStr = Object.entries(data.result.curves || {})
           .map(([k, v]) => `${k.toUpperCase()} ${fmtOffset(v)}`)
           .join(" · ");
-        $("fbBrush").textContent = `✓ 已写入 ${data.result.spans} 段 (${curvesStr})`;
+        $("fbBrush").textContent = `已写入 ${data.result.spans} 段 (${curvesStr})`;
         toast(`已应用「${data.result.recipe_name}」`, "ok");
       } catch (e) {
         toast(e.message, "err");
@@ -1993,6 +1993,7 @@
               audio_offset_ms: state.audioOffsetMs,
               dyn_gain: parseFloat($("impDyn").value || "0.7"),
               voic_gain: parseFloat($("impVoic").value || "0.4"),
+              tenc_gain: parseFloat($("impTenc").value || "0.35"),
               brec_inverse_gain: parseFloat($("impBrec").value || "0.25"),
               scope: state.selected.size > 0 ? "selected" : "all",
               selected_indices: Array.from(state.selected),
@@ -2003,7 +2004,7 @@
         state.part = data.part;
         syncHeader(data);
         const cw = (data.result.curves_written || []).map((x) => x.toUpperCase()).join(" + ");
-        $("fbImprint").textContent = `✓ 已拓印 ${data.result.notes_covered} 字的响度包络 → ${cw}`;
+        $("fbImprint").textContent = `已拓印 ${data.result.notes_covered} 字包络 (${cw})`;
         toast(`原唱响度拓印完成 (${cw})`, "ok");
       } catch (e) {
         toast(e.message, "err");
@@ -2039,12 +2040,12 @@
           renderPartDropdown();
           updatePartUI(false);
           $("btnDetectConsApply").classList.add("hidden");
-          $("fbImprint").textContent = `✓ 已按干声频谱对齐 ${r.changed_count} 个声母（高信度 ${r.stats.high} · 中 ${r.stats.medium}）`;
+          $("fbImprint").textContent = `已按干声频谱对齐 ${r.changed_count} 个声母（高 ${r.stats.high} · 中 ${r.stats.medium}）`;
           toast(`干声声母对齐完成：更新 ${r.changed_count} 个音符`, "ok");
         } else {
           setPreviewData(r);
           $("btnDetectConsApply").classList.toggle("hidden", r.changed_count === 0);
-          $("fbImprint").textContent = `🎯 检测到 ${r.changed_count} 个可对齐声母（高信度 ${r.stats.high} · 中 ${r.stats.medium} · 跳过低信度 ${r.stats.skipped_conf}），画布绿线为检测起音点`;
+          $("fbImprint").textContent = `检测到 ${r.changed_count} 个可对齐声母（高 ${r.stats.high} · 中 ${r.stats.medium} · 跳过低信度 ${r.stats.skipped_conf}）`;
           toast(`干声声母预览就绪：${r.changed_count} 个音符`, "info");
         }
         drawCanvas();
@@ -2060,7 +2061,7 @@
       if (!file) return;
       state.tgText = await file.text();
       state.tgName = file.name;
-      $("tgDropText").textContent = `📄 ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      $("tgDropText").textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
       $("btnTgPreview").disabled = false;
       $("btnTgApply").disabled = false;
       toast(`已载入 TextGrid：${file.name}`, "info");
@@ -2106,7 +2107,7 @@
           syncHeader(data);
           renderPartDropdown();
           updatePartUI(false);
-          $("fbTg").textContent = `✓ 已从 ${r.tier_name} 层精准对齐 ${r.changed_count} 个音符（匹配 ${r.matched_notes} 字）`;
+          $("fbTg").textContent = `已从 ${r.tier_name} 层对齐 ${r.changed_count} 个音符（匹配 ${r.matched_notes} 字）`;
           toast(`TextGrid 精准对齐完成：更新 ${r.changed_count} 字`, "ok");
         } else {
           setPreviewData(r);
@@ -2133,8 +2134,9 @@
         state.project = data.project;
         state.part = data.part;
         syncHeader(data);
-        $("fbGroove").textContent = `✓ 已为 ${data.result.count} 个音符生成拍点律动`;
-        toast("已生成强弱拍律动曲线", "ok");
+        const gcw = (data.result.curves_written || ["dyn"]).map((x) => x.toUpperCase()).join(" + ");
+        $("fbGroove").textContent = `已为 ${data.result.count} 个音符生成拍点律动 (${gcw})`;
+        toast(`已生成强弱拍律动 (${gcw})`, "ok");
       } catch (e) {
         toast(e.message, "err");
       }
@@ -2159,7 +2161,7 @@
         state.project = data.project;
         state.part = data.part;
         syncHeader(data);
-        $("fbCurvePost").textContent = `✓ 已处理 ${data.result.affected_points} 个 ${data.result.abbr.toUpperCase()} 控制点`;
+        $("fbCurvePost").textContent = `已处理 ${data.result.affected_points} 个 ${data.result.abbr.toUpperCase()} 控制点`;
         toast(`曲线处理完成 (${data.result.abbr.toUpperCase()})`, "ok");
       } catch (e) {
         toast(e.message, "err");
@@ -2182,7 +2184,7 @@
         state.project = data.project;
         state.part = data.part;
         syncHeader(data);
-        $("fbCurvePost").textContent = "✓ 已清空 voic 与 dyn 曲线，响度已恢复默认 (voic=100, dyn=0)";
+        $("fbCurvePost").textContent = "已清空 voic 与 dyn 曲线，响度已恢复默认";
         toast("已恢复默认响度！", "ok");
       } catch (e) {
         toast(e.message, "err");
@@ -2227,7 +2229,7 @@
           auto_duration: true,
           suppress_ap_vol: parseInt($("tBreathVol").value, 10) || 65,
         },
-        (r) => `✓ 已智能插入 ${r.count} 个换气音符（已自动降音量防哮喘）`
+        (r) => `已插入 ${r.count} 个换气音符`
       )
     );
     $("btnQuickVibrato").addEventListener("click", () =>
@@ -2239,14 +2241,14 @@
           scope: state.selected.size > 0 ? "selected" : "all",
           selected_indices: Array.from(state.selected),
         },
-        (r) => `✓ 已为 ${r.count} 个长音添加后半段渐入自然颤音`
+        (r) => `已为 ${r.count} 个长音添加尾颤`
       )
     );
     $("btnQuickLegato").addEventListener("click", () =>
       runQuickClean(
         "/api/tools/legato",
         { fix_overlap: true, snap_micro_gap_ticks: 20 },
-        (r) => `✓ 修复 ${r.overlap_count} 处重叠、吸附 ${r.legato_count} 处微缝`
+        (r) => `已修复 ${r.overlap_count} 处重叠、衔接 ${r.legato_count} 处微缝`
       )
     );
     $("btnLyricApply").addEventListener("click", () =>
@@ -2257,7 +2259,7 @@
           scope: state.selected.size > 0 ? "selected" : "all",
           selected_indices: Array.from(state.selected),
         },
-        (r) => `✓ 已转换 ${r.count} 个歌词`
+        (r) => `已转换 ${r.count} 个歌词`
       )
     );
     $("btnExprApply").addEventListener("click", () =>
@@ -2269,7 +2271,7 @@
           scope: state.selected.size > 0 ? "selected" : "all",
           selected_indices: Array.from(state.selected),
         },
-        (r) => `✓ 已更新 ${r.count} 个音符的 ${r.abbr} 表情`
+        (r) => `已更新 ${r.count} 个音符的 ${r.abbr} 表情`
       )
     );
 

@@ -955,20 +955,20 @@ STYLE_RECIPES: Dict[str, Dict[str, Any]] = {
     },
     "whisper_falsetto": {
         "name": "假声气唱 (温柔空气感)",
-        "desc": "适度柔化实声 (VOIC≈68)、抬高气声 (+36) 与微调共振峰，保持清晰不发闷",
-        "deltas": {"voic": -32, "brec": 36, "dyn": -15, "genc": -8},
+        "desc": "适度柔化实声 (VOIC≈68)、抬高气声 (+36) 并放松张力 (TENC -26)，保持清晰不发闷",
+        "deltas": {"voic": -32, "brec": 36, "dyn": -15, "genc": -8, "tenc": -26},
         "tail_only": False,
     },
     "verse_intimate": {
         "name": "主歌叙事 (松弛轻唱)",
-        "desc": "轻柔放松实声与动态，微补气息感，与副歌自然拉开层次",
-        "deltas": {"voic": -14, "brec": 16, "dyn": -14, "ene": -15},
+        "desc": "轻柔放松实声、动态与张力 (TENC -14)，微补气息感，与副歌自然拉开层次",
+        "deltas": {"voic": -14, "brec": 16, "dyn": -14, "ene": -15, "tenc": -14},
         "tail_only": False,
     },
     "phrase_tail_release": {
         "name": "句尾泄气收声",
-        "desc": "句尾长音后半段平滑降实声 (100→62) + 抬气声 (0→+36) + 末段柔和渐弱",
-        "deltas": {"voic": -38, "brec": 36, "dyn": -75},
+        "desc": "句尾长音后半段平滑降实声 (100→62) + 抬气声 (0→+36) + 放松张力 (-24) + 末段柔和渐弱",
+        "deltas": {"voic": -38, "brec": 36, "dyn": -75, "tenc": -24},
         "tail_only": True,
     },
 }
@@ -1154,6 +1154,7 @@ def tool_groove_dynamics(
     targets = 0
     dyn_spans: List[Tuple[int, int, List[Tuple[int, int]]]] = []
     voic_spans: List[Tuple[int, int, List[Tuple[int, int]]]] = []
+    tenc_spans: List[Tuple[int, int, List[Tuple[int, int]]]] = []
 
     for n in notes:
         lyr = (n.get("lyric") or "").strip()
@@ -1180,10 +1181,19 @@ def tool_groove_dynamics(
         d_val = int(round(amount * mult))
         # voic default is 100! Keep strong beats at 100, gently soften weak beats to ~90-95
         v_val = 100 if mult >= 0 else max(80, int(round(100 + amount * 0.4 * mult)))
+        # tenc default is 0 (-100..100). Add subtle bite on strong beats, slight relaxation on weak beats
+        t_val = max(-15, min(26, int(round(amount * 0.55 * mult))))
         mid = pos + min(dur // 2, 160)
         dyn_spans.append((pos, pos + dur, [(pos, int(d_val * 0.4)), (mid, d_val), (pos + dur, 0)]))
         voic_spans.append((pos, pos + dur, [(pos, 100), (mid, v_val), (pos + dur, 100)]))
+        tenc_spans.append((pos, pos + dur, [(pos, int(t_val * 0.35)), (mid, t_val), (pos + dur, 0)]))
         targets += 1
+
+    curves_written = ["dyn"]
+    if include_voic and vb_caps.get("voic", False):
+        curves_written.append("voic")
+    if vb_caps.get("tenc", False):
+        curves_written.append("tenc")
 
     if apply and targets > 0:
         curves = vp.setdefault("curves", [])
@@ -1203,8 +1213,12 @@ def tool_groove_dynamics(
             vc = get_c("voic")
             for s, e, pts in voic_spans:
                 _upsert_curve_span(vc, s, e, pts)
+        if vb_caps.get("tenc", False):
+            tc = get_c("tenc")
+            for s, e, pts in tenc_spans:
+                _upsert_curve_span(tc, s, e, pts)
 
-    return {"applied": apply, "count": targets, "amount": amount}
+    return {"applied": apply, "count": targets, "amount": amount, "curves_written": curves_written}
 
 
 # =============================================================================

@@ -187,6 +187,7 @@ def imprint_envelope_to_part(
     dyn_gain = float(params.get("dyn_gain", 0.7))
     voic_gain = float(params.get("voic_gain", 0.4))
     brec_inv = float(params.get("brec_inverse_gain", 0.25))
+    tenc_gain = float(params.get("tenc_gain", 0.35))
     smooth_w = max(1, min(11, int(params.get("smooth_window", 5))))
     step_ticks = max(20, min(120, int(params.get("step_ticks", 45))))
     scope = params.get("scope", "all")
@@ -216,10 +217,12 @@ def imprint_envelope_to_part(
     voic_pts_all: List[Tuple[int, int, List[Tuple[int, int]]]] = []
     brec_pts_all: List[Tuple[int, int, List[Tuple[int, int]]]] = []
     ene_pts_all: List[Tuple[int, int, List[Tuple[int, int]]]] = []
+    tenc_pts_all: List[Tuple[int, int, List[Tuple[int, int]]]] = []
 
     use_voic = vb_caps.get("voic", False) and voic_gain > 0.01
     use_brec = vb_caps.get("brec", False) and brec_inv > 0.01
     use_ene = vb_caps.get("ene", False) and voic_gain > 0.01
+    use_tenc = vb_caps.get("tenc", False) and tenc_gain > 0.01
     use_dyn = dyn_gain > 0.01
 
     total_pts = 0
@@ -229,6 +232,7 @@ def imprint_envelope_to_part(
         v_pts: List[Tuple[int, int]] = [(max(0, s - 15), 100)]
         b_pts: List[Tuple[int, int]] = [(max(0, s - 15), 0)]
         en_pts: List[Tuple[int, int]] = [(max(0, s - 15), 0)]
+        t_pts: List[Tuple[int, int]] = [(max(0, s - 15), 0)]
 
         tk = s
         while tk <= e:
@@ -264,6 +268,10 @@ def imprint_envelope_to_part(
                 quiet_amt = max(0.0, -(delta_db + 2.0))
                 val_b = int(round(min(40, quiet_amt * 3.5 * brec_inv)))
                 b_pts.append((tk, val_b))
+            if use_tenc:
+                # Map vocal effort dB delta to tension (-32..+42, anchored at 0)
+                val_t = int(round(max(-32, min(42, delta_db * 5.2 * tenc_gain))))
+                t_pts.append((tk, val_t))
 
             total_pts += 1
             if tk == e:
@@ -274,11 +282,13 @@ def imprint_envelope_to_part(
         v_pts.append((e + 15, 100))
         b_pts.append((e + 15, 0))
         en_pts.append((e + 15, 0))
+        t_pts.append((e + 15, 0))
 
         dyn_pts_all.append((max(0, s - 15), e + 15, d_pts))
         voic_pts_all.append((max(0, s - 15), e + 15, v_pts))
         brec_pts_all.append((max(0, s - 15), e + 15, b_pts))
         ene_pts_all.append((max(0, s - 15), e + 15, en_pts))
+        tenc_pts_all.append((max(0, s - 15), e + 15, t_pts))
 
     written: List[str] = []
     if use_dyn:
@@ -287,6 +297,8 @@ def imprint_envelope_to_part(
         written.append("voic")
     if use_brec:
         written.append("brec")
+    if use_tenc:
+        written.append("tenc")
     if use_ene:
         written.append("ene")
 
@@ -312,6 +324,10 @@ def imprint_envelope_to_part(
         if use_brec:
             c = get_c("brec")
             for a, b, pts in brec_pts_all:
+                _upsert_curve_span(c, a, b, pts)
+        if use_tenc:
+            c = get_c("tenc")
+            for a, b, pts in tenc_pts_all:
                 _upsert_curve_span(c, a, b, pts)
         if use_ene:
             c = get_c("ene")
